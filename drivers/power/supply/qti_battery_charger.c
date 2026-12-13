@@ -239,6 +239,9 @@ enum xm_property_id {
 	XM_PROP_INPUT_SUSPEND,
 	XM_PROP_FASTCHGMODE,
 	XM_PROP_NIGHT_CHARGING,
+#if defined(CONFIG_TARGET_PRODUCT_NUWA)
+	XM_PROP_BLANK_STATUS = 45,
+#endif
 #if defined(CONFIG_TARGET_PRODUCT_NUWA) || defined(CONFIG_TARGET_PRODUCT_FUXI) || defined(CONFIG_TARGET_PRODUCT_ISHTAR) || defined(CONFIG_TARGET_PRODUCT_VERMEER)
 	XM_PROP_SOC_DECIMAL = 47,
 #else
@@ -677,6 +680,7 @@ struct battery_chg_dev {
 	bool				slave_fg_verify_flag;
 	int				mtbf_current;
 	int				blank_state;
+	struct work_struct		blank_state_work;
 	/*shutdown delay is supported, dtsi config*/
 	bool			shutdown_delay_en;
 	bool			report_power_absent;
@@ -8481,7 +8485,7 @@ static void panel_event_notifier_callback(enum panel_event_notifier_tag tag,
 	switch (notification->notif_type) {
 	case DRM_PANEL_EVENT_BLANK:
 	case DRM_PANEL_EVENT_BLANK_LP:
-		bcdev->blank_state = 1; 
+		bcdev->blank_state = 1;
 		break;
 	case DRM_PANEL_EVENT_UNBLANK:
 		bcdev->blank_state = 0;
@@ -8490,8 +8494,30 @@ static void panel_event_notifier_callback(enum panel_event_notifier_tag tag,
 		return;
 	default:
 		pr_debug("Ignore panel event: %d\n", notification->notif_type);
-		break;
+		return;
 	}
+
+	schedule_work(&bcdev->blank_state_work);
+}
+
+/*
+ * The charger firmware takes the screen state for its USB-C audio
+ * handling, as the stock driver reports it on every panel event.
+ * Send it from a worker so the display commit never waits on glink.
+ */
+static void battery_chg_blank_state_work(struct work_struct *work)
+{
+#if defined(CONFIG_TARGET_PRODUCT_NUWA)
+	struct battery_chg_dev *bcdev = container_of(work, struct battery_chg_dev,
+						blank_state_work);
+	int rc;
+
+	rc = write_property_id(bcdev, &bcdev->psy_list[PSY_TYPE_XM],
+			XM_PROP_BLANK_STATUS, bcdev->blank_state);
+	if (rc < 0)
+		pr_err("Failed to send screen state %d, rc=%d\n",
+			bcdev->blank_state, rc);
+#endif
 }
 
 static int battery_chg_register_panel_notifier(struct battery_chg_dev *bcdev)
@@ -8774,6 +8800,7 @@ static int battery_chg_probe(struct platform_device *pdev)
 	INIT_DELAYED_WORK( &bcdev->xm_prop_change_work, generate_xm_charge_uvent);
 	INIT_DELAYED_WORK( &bcdev->charger_debug_info_print_work, xm_charger_debug_info_print_work);
 	INIT_DELAYED_WORK( &bcdev->batt_update_work, xm_batt_update_work);
+	INIT_WORK(&bcdev->blank_state_work, battery_chg_blank_state_work);
 	bcdev->dev = dev;
 
 	rc = battery_chg_register_panel_notifier(bcdev);
@@ -8894,6 +8921,7 @@ error:
 reg_error:
 	if (bcdev->notifier_cookie)
 		panel_event_notifier_unregister(bcdev->notifier_cookie);
+	cancel_work_sync(&bcdev->blank_state_work);
 	return rc;
 }
 
@@ -8908,6 +8936,7 @@ static int battery_chg_remove(struct platform_device *pdev)
 
 	if (bcdev->notifier_cookie)
 		panel_event_notifier_unregister(bcdev->notifier_cookie);
+	cancel_work_sync(&bcdev->blank_state_work);
 
 	device_init_wakeup(bcdev->dev, false);
 	debugfs_remove_recursive(bcdev->debugfs_dir);
