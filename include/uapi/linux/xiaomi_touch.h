@@ -17,6 +17,8 @@
  * @TOUCH_MODE_ORIENTATION: Informs the xiaomi touch driver about current orientation.
  * @TOUCH_MODE_GRIP_REJECTION: Enables and disabled Edge Rejection.
  * @TOUCH_MODE_FOLD_STATUS: Informs the xiaomi touch driver about current fold status.
+ * @TOUCH_MODE_GRIP_EDGE_SIZE: Edge rejection zone width, in percent of the default.
+ * @TOUCH_MODE_GRIP_CORNER_SIZE: Corner rejection zone size, in percent of the default.
  * @TOUCH_MODE_NUM: Represents the total number of supported modes.
  *
  * This enumeration is used to identify modes when configuring or querying
@@ -32,6 +34,8 @@ enum touch_mode {
 	TOUCH_MODE_ORIENTATION,
 	TOUCH_MODE_GRIP_REJECTION,
 	TOUCH_MODE_FOLD_STATUS,
+	TOUCH_MODE_GRIP_EDGE_SIZE,
+	TOUCH_MODE_GRIP_CORNER_SIZE,
 	TOUCH_MODE_NUM,
 };
 
