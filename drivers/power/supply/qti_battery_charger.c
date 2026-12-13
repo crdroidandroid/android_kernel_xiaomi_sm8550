@@ -319,6 +319,9 @@ enum xm_property_id {
 	XM_PROP_CID_STATUS,
 	XM_PROP_CC_TOGGLE,
 	XM_PROP_SMART_CHG,
+#if defined(CONFIG_TARGET_PRODUCT_NUWA)
+	XM_PROP_BATTERY_PARAM_RESET,
+#endif
 	/*********nvt fuelgauge feature*********/
 	XM_PROP_NVTFG_MONITOR_ISC,
 	XM_PROP_NVTFG_MONITOR_SOA,
